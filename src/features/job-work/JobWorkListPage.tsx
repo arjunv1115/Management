@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Eye, Edit, XCircle } from 'lucide-react';
+import { Plus, Eye, Edit, XCircle, Download } from 'lucide-react';
 import { jobWorkApi, type JobWorkWithDetails } from '@/api/jobWorkApi';
 import { subcontractorApi } from '@/api/subcontractorApi';
 import { DEFAULT_PAGE_SIZE, JOB_WORK_STATUSES } from '@/constants';
@@ -16,7 +16,8 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorState } from '@/components/common/ErrorState';
 import { ConfirmationDialog } from '@/components/dialogs/ConfirmationDialog';
 import { useToast } from '@/hooks/useToast';
-import { formatDate } from '@/utils/formatters';
+import { formatDate, todayISO } from '@/utils/formatters';
+import { exportToCsv } from '@/utils/export';
 
 export function JobWorkListPage() {
   const navigate = useNavigate();
@@ -102,22 +103,41 @@ export function JobWorkListPage() {
       key: 'qty',
       header: 'Qty (Acc / Plan)',
       align: 'right',
-      render: (row) => (
-        <span className="tabular-nums">
-          <strong>{row.progress.acceptedOutput}</strong> / {row.outputQuantity}{' '}
-          {row.bomSnapshot.outputUnit}
-        </span>
-      ),
+      render: (row) => {
+        const pct =
+          row.outputQuantity > 0
+            ? Math.min(100, Math.round((row.progress.acceptedOutput / row.outputQuantity) * 100))
+            : 0;
+        return (
+          <div className="inline-flex flex-col items-end gap-1">
+            <span className="tabular-nums">
+              <strong>{row.progress.acceptedOutput}</strong> / {row.outputQuantity}{' '}
+              {row.bomSnapshot.outputUnit}
+            </span>
+            <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+        );
+      },
     },
     {
       key: 'dates',
       header: 'Job / Due Date',
-      render: (row) => (
-        <div className="text-xs">
-          <div>{formatDate(row.jobDate)}</div>
-          <div className="text-slate-500">Due: {formatDate(row.expectedReturnDate)}</div>
-        </div>
-      ),
+      render: (row) => {
+        const isOverdue =
+          ['Draft', 'Ready for Dispatch', 'Dispatched', 'Partially Returned'].includes(row.status) &&
+          row.expectedReturnDate < todayISO();
+        return (
+          <div className="text-xs">
+            <div>{formatDate(row.jobDate)}</div>
+            <div className={isOverdue ? 'font-semibold text-red-600' : 'text-slate-500'}>
+              Due: {formatDate(row.expectedReturnDate)}
+              {isOverdue && ' (Overdue)'}
+            </div>
+          </div>
+        );
+      },
     },
     {
       key: 'status',
@@ -172,6 +192,36 @@ export function JobWorkListPage() {
     search || statusFilter !== 'All' || subcontractorFilter !== 'All' || dateFrom || dateTo
   );
 
+  const handleExportCsv = () => {
+    if (!data || data.items.length === 0) return;
+    exportToCsv(
+      `job-works-${todayISO()}.csv`,
+      [
+        'Job Work #',
+        'Output Item',
+        'Process',
+        'Subcontractor',
+        'Planned Qty',
+        'Accepted Qty',
+        'Job Date',
+        'Due Date',
+        'Status',
+      ],
+      data.items.map((j) => [
+        j.jobWorkNumber,
+        `${j.bomSnapshot.outputItemCode} - ${j.bomSnapshot.outputItemName}`,
+        j.requiredProcess,
+        j.subcontractor?.name ?? '',
+        j.outputQuantity,
+        j.progress.acceptedOutput,
+        j.jobDate,
+        j.expectedReturnDate,
+        j.status,
+      ])
+    );
+    toast.success('Job Works exported', `${data.items.length} job work rows downloaded.`);
+  };
+
   return (
     <div>
       <PageHeader
@@ -179,13 +229,24 @@ export function JobWorkListPage() {
         description="Plan, assign, and track outsourced manufacturing job work orders."
         breadcrumbs={[{ label: 'Job Work' }]}
         actions={
-          <Link
-            to="/job-work/new"
-            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
-          >
-            <Plus className="h-4 w-4" />
-            Create Job Work
-          </Link>
+          <>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={!data || data.items.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" />
+              Export CSV
+            </button>
+            <Link
+              to="/job-work/new"
+              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" />
+              Create Job Work
+            </Link>
+          </>
         }
       />
 

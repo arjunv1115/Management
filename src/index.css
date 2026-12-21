@@ -22,3 +22,22 @@
     outline-offset: 2px;
   }
 }
+
+@media print {
+  aside,
+  header,
+  nav[aria-label='Breadcrumb'],
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}

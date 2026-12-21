@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { Edit } from 'lucide-react';
+import { Edit, Printer } from 'lucide-react';
 import { subcontractorApi } from '@/api/subcontractorApi';
 import { PageHeader } from '@/components/common/PageHeader';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { ErrorState } from '@/components/common/ErrorState';
-import { formatDate } from '@/utils/formatters';
+import { formatDate, todayISO } from '@/utils/formatters';
+import { printCurrentView } from '@/utils/export';
 
 export function SubcontractorDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -30,6 +31,19 @@ export function SubcontractorDetailsPage() {
 
   const { subcontractor: sub, jobWorks, activeJobWorks, holdings, dispatches, returns } = data;
 
+  const validReturns = returns.filter((r) => !r.isReversed && !r.reversesReturnId);
+  const totalAccepted = validReturns.reduce((sum, r) => sum + r.acceptedQuantity, 0);
+  const totalRejected = validReturns.reduce((sum, r) => sum + r.rejectedQuantity, 0);
+  const totalLost = validReturns.reduce((sum, r) => sum + r.lostQuantity, 0);
+  const totalReturned = totalAccepted + totalRejected + totalLost;
+  const acceptanceRate =
+    totalReturned > 0 ? Math.round((totalAccepted / totalReturned) * 1000) / 10 : 100;
+  const today = todayISO();
+  const overdueCount = activeJobWorks.filter((j) => j.expectedReturnDate < today).length;
+  const completedCount = jobWorks.filter((j) =>
+    ['Completed', 'Completed with Variance'].includes(j.status)
+  ).length;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -37,14 +51,65 @@ export function SubcontractorDetailsPage() {
         description={`${sub.contactPerson} • ${sub.phone} • ${sub.email}`}
         breadcrumbs={[{ label: 'Subcontractors', to: '/subcontractors' }, { label: sub.name }]}
         actions={
-          <Link
-            to={`/subcontractors/${sub.id}/edit`}
-            className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-blue-700"
-          >
-            <Edit className="h-4 w-4" /> Edit Subcontractor
-          </Link>
+          <>
+            <button
+              type="button"
+              onClick={printCurrentView}
+              className="no-print inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Printer className="h-4 w-4" /> Print Statement
+            </button>
+            <Link
+              to={`/subcontractors/${sub.id}/edit`}
+              className="no-print inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              <Edit className="h-4 w-4" /> Edit Subcontractor
+            </Link>
+          </>
         }
       />
+
+      {/* Vendor Performance Scorecard */}
+      <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-5">
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            Total Job Works
+          </p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{jobWorks.length}</p>
+        </div>
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            Completed
+          </p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums text-emerald-700">{completedCount}</p>
+        </div>
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            Overdue Active
+          </p>
+          <p
+            className={`mt-0.5 text-lg font-bold tabular-nums ${
+              overdueCount > 0 ? 'text-red-600' : 'text-slate-800'
+            }`}
+          >
+            {overdueCount}
+          </p>
+        </div>
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            Acceptance Yield
+          </p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums text-blue-700">{acceptanceRate}%</p>
+        </div>
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            Rejected / Lost
+          </p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums text-amber-700">
+            {totalRejected} / {totalLost}
+          </p>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">

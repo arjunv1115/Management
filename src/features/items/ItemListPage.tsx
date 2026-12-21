@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Eye, Edit, Power } from 'lucide-react';
+import { Plus, Eye, Edit, Power, Download } from 'lucide-react';
 import { itemApi, type ItemWithStock } from '@/api/itemApi';
 import { DEFAULT_PAGE_SIZE, ITEM_STATUSES, ITEM_TYPES } from '@/constants';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -15,6 +15,8 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorState } from '@/components/common/ErrorState';
 import { ConfirmationDialog } from '@/components/dialogs/ConfirmationDialog';
 import { useToast } from '@/hooks/useToast';
+import { exportToCsv } from '@/utils/export';
+import { todayISO } from '@/utils/formatters';
 
 export function ItemListPage() {
   const navigate = useNavigate();
@@ -24,6 +26,8 @@ export function ItemListPage() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [stockHealth, setStockHealth] = useState<'all' | 'healthy' | 'low' | 'out'>('all');
+  const [sortBy, setSortBy] = useState<'code' | 'name' | 'factory_desc' | 'factory_asc'>('code');
   const [page, setPage] = useState(1);
   const [confirmTarget, setConfirmTarget] = useState<ItemWithStock | null>(null);
 
@@ -83,9 +87,20 @@ export function ItemListPage() {
       header: 'Factory Stock',
       align: 'right',
       render: (row) => (
-        <span className="font-medium text-slate-900">
-          {row.factoryStock} {row.unit}
-        </span>
+        <div className="inline-flex items-center gap-1.5">
+          <span className="font-medium text-slate-900">
+            {row.factoryStock} {row.unit}
+          </span>
+          {row.factoryStock === 0 ? (
+            <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+              OUT
+            </span>
+          ) : row.factoryStock <= 5 ? (
+            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+              LOW
+            </span>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -138,7 +153,44 @@ export function ItemListPage() {
     },
   ];
 
-  const hasFilters = Boolean(search || typeFilter !== 'All' || statusFilter !== 'All');
+  const hasFilters = Boolean(
+    search || typeFilter !== 'All' || statusFilter !== 'All' || stockHealth !== 'all'
+  );
+
+  const displayedItems = useMemo(() => {
+    const items = [...(data?.items ?? [])];
+    const filtered = items.filter((item) => {
+      if (stockHealth === 'out') return item.factoryStock === 0;
+      if (stockHealth === 'low') return item.factoryStock > 0 && item.factoryStock <= 5;
+      if (stockHealth === 'healthy') return item.factoryStock > 5;
+      return true;
+    });
+    filtered.sort((a, b) => {
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      if (sortBy === 'factory_desc') return b.factoryStock - a.factoryStock;
+      if (sortBy === 'factory_asc') return a.factoryStock - b.factoryStock;
+      return a.code.localeCompare(b.code);
+    });
+    return filtered;
+  }, [data?.items, stockHealth, sortBy]);
+
+  const handleExportCsv = () => {
+    if (displayedItems.length === 0) return;
+    exportToCsv(
+      `items-${todayISO()}.csv`,
+      ['Code', 'Name', 'Type', 'Unit', 'Factory Stock', 'With Subcontractors', 'Status'],
+      displayedItems.map((i) => [
+        i.code,
+        i.name,
+        i.type,
+        i.unit,
+        i.factoryStock,
+        i.subcontractorStock,
+        i.status,
+      ])
+    );
+    toast.success('Items exported', `${displayedItems.length} item rows exported to CSV.`);
+  };
 
   return (
     <div>
@@ -147,13 +199,24 @@ export function ItemListPage() {
         description="Manage raw materials, components, semi-finished, and finished products."
         breadcrumbs={[{ label: 'Item Master' }]}
         actions={
-          <Link
-            to="/items/new"
-            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
-          >
-            <Plus className="h-4 w-4" />
-            Create Item
-          </Link>
+          <>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={displayedItems.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" />
+              Export CSV
+            </button>
+            <Link
+              to="/items/new"
+              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" />
+              Create Item
+            </Link>
+          </>
         }
       />
 
@@ -163,6 +226,8 @@ export function ItemListPage() {
           setSearch('');
           setTypeFilter('All');
           setStatusFilter('All');
+          setStockHealth('all');
+          setSortBy('code');
           setPage(1);
         }}
       >
@@ -207,6 +272,28 @@ export function ItemListPage() {
             </option>
           ))}
         </select>
+        <select
+          aria-label="Filter by stock health"
+          value={stockHealth}
+          onChange={(e) => setStockHealth(e.target.value as typeof stockHealth)}
+          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
+        >
+          <option value="all">All Stock Levels</option>
+          <option value="healthy">In Stock (&gt; 5)</option>
+          <option value="low">Low Stock (1–5)</option>
+          <option value="out">Out of Stock (0)</option>
+        </select>
+        <select
+          aria-label="Sort items"
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
+        >
+          <option value="code">Sort: Code (A–Z)</option>
+          <option value="name">Sort: Name (A–Z)</option>
+          <option value="factory_desc">Sort: Factory Stock (High–Low)</option>
+          <option value="factory_asc">Sort: Factory Stock (Low–High)</option>
+        </select>
       </FilterBar>
 
       {isLoading ? (
@@ -217,7 +304,7 @@ export function ItemListPage() {
           message={error instanceof Error ? error.message : 'Please retry.'}
           onRetry={() => void refetch()}
         />
-      ) : !data || data.items.length === 0 ? (
+      ) : !data || displayedItems.length === 0 ? (
         <EmptyState
           title="No items found."
           description="Try adjusting your search or filter criteria, or create a new item."
@@ -234,7 +321,7 @@ export function ItemListPage() {
         <>
           <DataTable
             columns={columns}
-            data={data.items}
+            data={displayedItems}
             keyExtractor={(r) => r.id}
             onRowClick={(r) => navigate(`/items/${r.id}`)}
           />

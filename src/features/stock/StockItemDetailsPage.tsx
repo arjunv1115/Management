@@ -1,13 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
+import { Download } from 'lucide-react';
 import { stockApi } from '@/api/stockApi';
 import { PageHeader } from '@/components/common/PageHeader';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { ErrorState } from '@/components/common/ErrorState';
 import { StockMovementTable } from '@/components/tables/StockMovementTable';
+import { exportToCsv } from '@/utils/export';
+import { todayISO } from '@/utils/formatters';
+import { useToast } from '@/hooks/useToast';
 
 export function StockItemDetailsPage() {
   const { itemId } = useParams<{ itemId: string }>();
+  const toast = useToast();
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['stock-item', itemId],
@@ -28,6 +33,39 @@ export function StockItemDetailsPage() {
 
   const { summary, ledger, subcontractorHoldings } = data;
 
+  const handleExportLedger = () => {
+    exportToCsv(
+      `stock-ledger-${summary.itemCode}-${todayISO()}.csv`,
+      [
+        'Date',
+        'Movement Type',
+        'Reference #',
+        'Factory In',
+        'Factory Out',
+        'Subcontractor In',
+        'Subcontractor Out',
+        'Rejected',
+        'Loss',
+        'Running Factory Balance',
+        'Running Subcontractor Balance',
+      ],
+      ledger.map((m) => [
+        m.date,
+        m.movementType,
+        m.referenceNumber,
+        m.factoryIn,
+        m.factoryOut,
+        m.subcontractorIn,
+        m.subcontractorOut,
+        m.rejectedQty,
+        m.lossQty,
+        m.runningFactoryBalance,
+        m.runningSubcontractorBalance,
+      ])
+    );
+    toast.success('Ledger exported', `Stock movements for ${summary.itemCode} downloaded.`);
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -38,12 +76,22 @@ export function StockItemDetailsPage() {
           { label: summary.itemCode },
         ]}
         actions={
-          <Link
-            to={`/items/${summary.itemId}`}
-            className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            View Item Master
-          </Link>
+          <>
+            <button
+              type="button"
+              onClick={handleExportLedger}
+              disabled={ledger.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" /> Export Ledger
+            </button>
+            <Link
+              to={`/items/${summary.itemId}`}
+              className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              View Item Master
+            </Link>
+          </>
         }
       />
 

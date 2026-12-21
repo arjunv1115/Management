@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Eye } from 'lucide-react';
+import { Plus, Eye, Download } from 'lucide-react';
 import { returnApi, type ReturnWithDetails } from '@/api/returnApi';
 import { subcontractorApi } from '@/api/subcontractorApi';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -12,10 +12,13 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorState } from '@/components/common/ErrorState';
-import { formatDate } from '@/utils/formatters';
+import { formatDate, todayISO } from '@/utils/formatters';
+import { exportToCsv } from '@/utils/export';
+import { useToast } from '@/hooks/useToast';
 
 export function ReturnListPage() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [search, setSearch] = useState('');
   const [subcontractorFilter, setSubcontractorFilter] = useState('All');
 
@@ -116,6 +119,36 @@ export function ReturnListPage() {
     },
   ];
 
+  const handleExportCsv = () => {
+    if (!data || data.length === 0) return;
+    exportToCsv(
+      `returns-${todayISO()}.csv`,
+      [
+        'Return #',
+        'Job Work #',
+        'Output Item',
+        'Subcontractor',
+        'Accepted',
+        'Rejected',
+        'Lost',
+        'Return Date',
+        'Status',
+      ],
+      data.map((r) => [
+        r.returnNumber,
+        r.jobWork?.jobWorkNumber ?? r.jobWorkId,
+        r.outputItem?.name ?? r.outputItemId,
+        r.subcontractor?.name ?? '',
+        r.acceptedQuantity,
+        r.rejectedQuantity,
+        r.lostQuantity,
+        r.returnDate,
+        r.isReversed ? 'Reversed' : r.reversesReturnId ? 'Reversal' : 'Return',
+      ])
+    );
+    toast.success('Returns exported', `${data.length} return records downloaded.`);
+  };
+
   return (
     <div>
       <PageHeader
@@ -123,13 +156,24 @@ export function ReturnListPage() {
         description="Record accepted output, rejected units, and material losses against dispatched job works."
         breadcrumbs={[{ label: 'Returns' }]}
         actions={
-          <Link
-            to="/returns/new"
-            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
-          >
-            <Plus className="h-4 w-4" />
-            Receive Material
-          </Link>
+          <>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={!data || data.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" />
+              Export CSV
+            </button>
+            <Link
+              to="/returns/new"
+              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" />
+              Receive Material
+            </Link>
+          </>
         }
       />
 

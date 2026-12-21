@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { Edit, Truck, PackageCheck, XCircle } from 'lucide-react';
+import { Edit, Truck, PackageCheck, XCircle, Printer } from 'lucide-react';
 import { jobWorkApi } from '@/api/jobWorkApi';
 import { PageHeader } from '@/components/common/PageHeader';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -12,6 +12,7 @@ import { QuantitySummary } from '@/components/common/QuantitySummary';
 import { ConfirmationDialog } from '@/components/dialogs/ConfirmationDialog';
 import { useToast } from '@/hooks/useToast';
 import { formatDate } from '@/utils/formatters';
+import { printCurrentView } from '@/utils/export';
 
 export function JobWorkDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -66,6 +67,13 @@ export function JobWorkDetailsPage() {
         breadcrumbs={[{ label: 'Job Work', to: '/job-work' }, { label: jobWork.jobWorkNumber }]}
         actions={
           <>
+            <button
+              type="button"
+              onClick={printCurrentView}
+              className="no-print inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Printer className="h-4 w-4" /> Print Order
+            </button>
             {canEditOrCancel && (
               <>
                 <button

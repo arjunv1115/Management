@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Lock } from 'lucide-react';
+import { Lock, Download } from 'lucide-react';
 import { stockApi } from '@/api/stockApi';
 import { subcontractorApi } from '@/api/subcontractorApi';
 import { ITEM_TYPES, STOCK_MOVEMENT_TYPES } from '@/constants';
@@ -14,12 +14,15 @@ import { StockMovementTable } from '@/components/tables/StockMovementTable';
 import { LoadingSkeleton } from '@/components/common/LoadingSkeleton';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorState } from '@/components/common/ErrorState';
-import { formatDate } from '@/utils/formatters';
+import { formatDate, todayISO } from '@/utils/formatters';
+import { exportToCsv } from '@/utils/export';
+import { useToast } from '@/hooks/useToast';
 
 type Tab = 'overview' | 'movements' | 'holdings';
 
 export function StockOverviewPage() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('All');
@@ -123,6 +126,58 @@ export function StockOverviewPage() {
     },
   ];
 
+  const handleExportCsv = () => {
+    if (activeTab === 'overview' && summaryQuery.data?.length) {
+      exportToCsv(
+        `stock-overview-${todayISO()}.csv`,
+        ['Item Code', 'Item Name', 'Type', 'Unit', 'Factory Stock', 'With Subcontractors', 'Rejected', 'Total Accounted', 'Last Movement'],
+        summaryQuery.data.map((s) => [
+          s.itemCode,
+          s.itemName,
+          s.itemType,
+          s.unit,
+          s.factoryStock,
+          s.subcontractorStock,
+          s.rejectedStock,
+          s.totalAccountedStock,
+          s.lastMovementDate ?? '',
+        ])
+      );
+      toast.success('Stock Overview exported', `${summaryQuery.data.length} rows downloaded.`);
+    } else if (activeTab === 'movements' && movementsQuery.data?.length) {
+      exportToCsv(
+        `stock-movements-${todayISO()}.csv`,
+        ['Date', 'Item', 'Movement Type', 'Reference #', 'Factory In', 'Factory Out', 'Subcontractor In', 'Subcontractor Out', 'Rejected', 'Loss'],
+        movementsQuery.data.map((m) => [
+          m.date,
+          m.itemName ? `${m.itemCode} - ${m.itemName}` : m.itemId,
+          m.movementType,
+          m.referenceNumber,
+          m.factoryIn,
+          m.factoryOut,
+          m.subcontractorIn,
+          m.subcontractorOut,
+          m.rejectedQty,
+          m.lossQty,
+        ])
+      );
+      toast.success('Movements exported', `${movementsQuery.data.length} movement rows downloaded.`);
+    } else if (activeTab === 'holdings' && holdingsQuery.data?.length) {
+      exportToCsv(
+        `subcontractor-holdings-${todayISO()}.csv`,
+        ['Subcontractor', 'Item Code', 'Item Name', 'Unit', 'Quantity Held'],
+        holdingsQuery.data.map((h) => [
+          h.subcontractorName,
+          h.itemCode,
+          h.itemName,
+          h.unit,
+          h.quantity,
+        ])
+      );
+      toast.success('Holdings exported', `${holdingsQuery.data.length} holding rows downloaded.`);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -130,9 +185,18 @@ export function StockOverviewPage() {
         description="Read-only inventory ledger calculated exclusively from immutable stock movements."
         breadcrumbs={[{ label: 'Stock Register' }]}
         actions={
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
-            <Lock className="h-3.5 w-3.5" /> Read-Only Ledger
-          </span>
+          <>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Download className="h-3.5 w-3.5" /> Export CSV
+            </button>
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
+              <Lock className="h-3.5 w-3.5" /> Read-Only Ledger
+            </span>
+          </>
         }
       />
 

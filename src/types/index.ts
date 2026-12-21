@@ -299,4 +299,24 @@ export interface DashboardSummary {
     itemCount: number;
     totalQuantity: number;
   }>;
+  overdueJobWorks: Array<{
+    jobWork: JobWork;
+    pendingQty: number;
+    daysOverdue: number;
+  }>;
+  lowStockItems: StockSummary[];
+  qualityMetrics: {
+    totalProcessed: number;
+    accepted: number;
+    rejected: number;
+    lost: number;
+    acceptanceRate: number;
+    rejectionRate: number;
+    lossRate: number;
+  };
+  processWorkload: Array<{
+    process: ManufacturingProcess;
+    activeCount: number;
+    completedCount: number;
+  }>;
 }

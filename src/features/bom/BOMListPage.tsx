@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Eye, Edit, Archive, Search } from 'lucide-react';
+import { Plus, Eye, Edit, Archive, Search, Download } from 'lucide-react';
 import { bomApi, type BOMWithDetails } from '@/api/bomApi';
 import { BOM_STATUSES, MANUFACTURING_PROCESSES } from '@/constants';
 import { PageHeader } from '@/components/common/PageHeader';
@@ -14,6 +14,8 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorState } from '@/components/common/ErrorState';
 import { ConfirmationDialog } from '@/components/dialogs/ConfirmationDialog';
 import { useToast } from '@/hooks/useToast';
+import { exportToCsv } from '@/utils/export';
+import { todayISO } from '@/utils/formatters';
 
 export function BOMListPage() {
   const navigate = useNavigate();
@@ -126,6 +128,24 @@ export function BOMListPage() {
     },
   ];
 
+  const handleExportCsv = () => {
+    if (!data || data.length === 0) return;
+    exportToCsv(
+      `boms-${todayISO()}.csv`,
+      ['BOM Code', 'Version', 'Output Item Code', 'Output Item Name', 'Process', 'Inputs Count', 'Status'],
+      data.map((b) => [
+        b.code,
+        `v${b.versionNumber}`,
+        b.outputItem?.code ?? '',
+        b.outputItem?.name ?? b.outputItemId,
+        b.requiredProcess,
+        b.inputs.length,
+        b.status,
+      ])
+    );
+    toast.success('BOMs exported', `${data.length} BOM records downloaded.`);
+  };
+
   return (
     <div>
       <PageHeader
@@ -134,6 +154,15 @@ export function BOMListPage() {
         breadcrumbs={[{ label: 'Bill of Materials' }]}
         actions={
           <>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={!data || data.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" />
+              Export CSV
+            </button>
             <Link
               to="/boms/where-used"
               className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"

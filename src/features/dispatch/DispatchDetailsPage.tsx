@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { RotateCcw } from 'lucide-react';
+import { RotateCcw, Printer } from 'lucide-react';
 import { dispatchApi } from '@/api/dispatchApi';
 import { PageHeader } from '@/components/common/PageHeader';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -10,6 +10,7 @@ import { ErrorState } from '@/components/common/ErrorState';
 import { Modal } from '@/components/dialogs/Modal';
 import { useToast } from '@/hooks/useToast';
 import { formatDate } from '@/utils/formatters';
+import { printCurrentView } from '@/utils/export';
 
 export function DispatchDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -64,15 +65,24 @@ export function DispatchDetailsPage() {
           { label: dispatch.dispatchNumber },
         ]}
         actions={
-          canReverse ? (
+          <>
             <button
               type="button"
-              onClick={() => setReverseOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3.5 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+              onClick={printCurrentView}
+              className="no-print inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              <RotateCcw className="h-4 w-4" /> Reverse Dispatch
+              <Printer className="h-4 w-4" /> Print Challan
             </button>
-          ) : undefined
+            {canReverse && (
+              <button
+                type="button"
+                onClick={() => setReverseOpen(true)}
+                className="no-print inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3.5 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+              >
+                <RotateCcw className="h-4 w-4" /> Reverse Dispatch
+              </button>
+            )}
+          </>
         }
       />
 

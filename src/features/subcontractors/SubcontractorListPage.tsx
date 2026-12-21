@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Eye, Edit, Power } from 'lucide-react';
+import { Plus, Eye, Edit, Power, Download } from 'lucide-react';
 import { subcontractorApi } from '@/api/subcontractorApi';
 import { MANUFACTURING_PROCESSES, SUBCONTRACTOR_STATUSES } from '@/constants';
 import type { Subcontractor } from '@/types';
@@ -15,6 +15,8 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorState } from '@/components/common/ErrorState';
 import { ConfirmationDialog } from '@/components/dialogs/ConfirmationDialog';
 import { useToast } from '@/hooks/useToast';
+import { exportToCsv } from '@/utils/export';
+import { todayISO } from '@/utils/formatters';
 
 export function SubcontractorListPage() {
   const navigate = useNavigate();
@@ -128,6 +130,24 @@ export function SubcontractorListPage() {
     },
   ];
 
+  const handleExportCsv = () => {
+    if (!data || data.length === 0) return;
+    exportToCsv(
+      `subcontractors-${todayISO()}.csv`,
+      ['Name', 'Contact Person', 'Phone', 'Email', 'GST Number', 'Processes', 'Status'],
+      data.map((s) => [
+        s.name,
+        s.contactPerson,
+        s.phone,
+        s.email,
+        s.gstNumber ?? '',
+        s.processes.join('; '),
+        s.status,
+      ])
+    );
+    toast.success('Subcontractors exported', `${data.length} vendor records downloaded.`);
+  };
+
   return (
     <div>
       <PageHeader
@@ -135,13 +155,24 @@ export function SubcontractorListPage() {
         description="Manage external manufacturing vendors, capabilities, and material holdings."
         breadcrumbs={[{ label: 'Subcontractors' }]}
         actions={
-          <Link
-            to="/subcontractors/new"
-            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
-          >
-            <Plus className="h-4 w-4" />
-            Add Subcontractor
-          </Link>
+          <>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={!data || data.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" />
+              Export CSV
+            </button>
+            <Link
+              to="/subcontractors/new"
+              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" />
+              Add Subcontractor
+            </Link>
+          </>
         }
       />
 
