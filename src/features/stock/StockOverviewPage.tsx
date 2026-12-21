@@ -150,7 +150,7 @@ export function StockOverviewPage() {
         ['Date', 'Item', 'Movement Type', 'Reference #', 'Factory In', 'Factory Out', 'Subcontractor In', 'Subcontractor Out', 'Rejected', 'Loss'],
         movementsQuery.data.map((m) => [
           m.date,
-          m.itemName ? `${m.itemCode} - ${m.itemName}` : m.itemId,
+          m.item ? `${m.item.code} - ${m.item.name}` : m.itemId,
           m.movementType,
           m.referenceNumber,
           m.factoryIn,
